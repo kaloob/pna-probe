@@ -9,8 +9,10 @@
   L('origin', location.origin);
   L('secureContext', window.isSecureContext);
   async function httpProbe(port){
-    try{ const r=await fetch('http://127.0.0.1:'+port+'/health',{cache:'no-store'}); const t=await r.text(); L('http_'+port, 'status='+r.status+' body='+t.slice(0,200)); }
+    const c=new AbortController(); const tm=setTimeout(()=>{try{c.abort()}catch(e){}},4000);
+    try{ const r=await fetch('http://127.0.0.1:'+port+'/health',{cache:'no-store',signal:c.signal}); const t=await r.text(); L('http_'+port, 'status='+r.status+' body='+t.slice(0,200)); }
     catch(e){ L('http_'+port+'_ERR', String(e)); }
+    finally{ clearTimeout(tm); }
   }
   function wsProbe(port){
     return new Promise(resolve=>{
@@ -32,9 +34,10 @@
     });
   }
   (async()=>{
-    await httpProbe(19080);
-    const a=await wsProbe(19080);
-    if(!a.shell){ const b=await wsProbe(19099); }
+    await Promise.allSettled([
+      httpProbe(19080),
+      (async()=>{ const a=await wsProbe(19080); if(!a.shell){ await wsProbe(19099); } })()
+    ]);
     R.done=true; document.title='DONE';
   })();
 })();
